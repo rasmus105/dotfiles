@@ -1,3 +1,64 @@
+do
+	local token = vim.env.OSC7577_TOKEN
+	local block = vim.env.REX_BLOCK
+	vim.env.OSC7577_TOKEN = nil
+
+	if token and block and block:match("^block:[%w-]+$") and vim.uv.guess_handle(2) == "tty" then
+		local dir = vim.fn.expand("~/.local/state/nvim/sessions")
+		local session = vim.fs.joinpath(dir, block:gsub("^block:", "") .. ".vim")
+		local argv = table.concat(vim.tbl_map(vim.base64.encode, { "nvim", "-S", session }), ",")
+		local pending_checkpoint
+
+		local function checkpoint()
+			if pending_checkpoint then
+				vim.fn.timer_stop(pending_checkpoint)
+				pending_checkpoint = nil
+			end
+
+			local previous_session, previous_options = vim.v.this_session, vim.o.sessionoptions
+			-- Restoring an editor layout should not rerun jobs from :terminal.
+			vim.opt.sessionoptions:remove("terminal")
+			local ok, err = pcall(vim.cmd.mksession, { args = { session }, bang = true })
+			vim.v.this_session, vim.o.sessionoptions = previous_session, previous_options
+
+			if not ok then
+				vim.notify_once("Rex session checkpoint failed: " .. tostring(err), vim.log.levels.WARN)
+				return
+			end
+
+			-- Rex tracks the TUI parent process, while this Lua runs in Neovim's server.
+			local body = ("pid=%d:time=%d:argv=%s"):format(vim.uv.os_getppid(), os.time(), argv)
+			local mac = vim.fn.sha256(body .. ":" .. token)
+			io.stderr:write("\27]7577;", body, ":mac=", mac, "\27\\")
+		end
+
+		vim.api.nvim_create_autocmd("VimEnter", {
+			once = true,
+			callback = function()
+				vim.fn.mkdir(dir, "p", tonumber("700", 8))
+				checkpoint()
+				vim.api.nvim_create_autocmd("FocusLost", { callback = checkpoint })
+				vim.api.nvim_create_autocmd({
+					"BufAdd",
+					"BufDelete",
+					"BufEnter",
+					"BufFilePost",
+					"BufWritePost",
+					"DirChanged",
+					"WinClosed",
+					"WinEnter",
+					"WinNew",
+					"WinResized",
+				}, {
+					callback = function()
+						pending_checkpoint = pending_checkpoint or vim.fn.timer_start(300, checkpoint)
+					end,
+				})
+			end,
+		})
+	end
+end
+
 -- Highlight on yank (neet visual feedback when yanking)
 vim.api.nvim_create_autocmd("TextYankPost", {
 	callback = function()
