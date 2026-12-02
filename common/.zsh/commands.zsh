@@ -38,6 +38,19 @@ sc() {
   builtin cd -- "$dir"
 }
 
+py() {
+  local env="$HOME/.cache/scratch/.venv"
+  if [[ ! -f "$env/.initialized" || ! -x "$env/bin/python" ]]; then
+    mkdir -p -- "${env:h}" || return
+    uv venv --python 3.13 --allow-existing "$env" || return
+    uv pip install --python "$env/bin/python" \
+      numpy scipy pandas polars matplotlib seaborn sympy scikit-learn \
+      requests httpx rich tqdm pillow openpyxl || return
+    touch "$env/.initialized" || return
+  fi
+  "$env/bin/python" "$@"
+}
+
 # ==============================================================================
 # Command Wrappers
 # ==============================================================================
