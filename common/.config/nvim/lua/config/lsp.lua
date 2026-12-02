@@ -135,6 +135,7 @@ local setup_lsp = lazy.once("lsp", function()
         automatic_enable = {
             exclude = {
                 "julials", -- Mason's julials config adds the env arg too late for this Neovim build.
+                "ty", -- Configure the Python fallback before enabling the server below.
                 -- using neovim plugin to extend rust LSP capabilities, and it will
                 -- handle starting rust analyzer.
                 "rust_analyzer",
