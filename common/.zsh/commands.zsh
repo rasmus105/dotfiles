@@ -31,6 +31,13 @@ mkcd() {
     mkdir -p -- "$1" && cd "$1"
 }
 
+sc() {
+  local root="$HOME/.cache/scratch" dir
+  mkdir -p -- "$root" || return
+  dir="$(mktemp -d "$root/$(date +%Y-%m-%d_%H-%M-%S)-XXXXXX")" || return
+  builtin cd -- "$dir"
+}
+
 # ==============================================================================
 # Command Wrappers
 # ==============================================================================
