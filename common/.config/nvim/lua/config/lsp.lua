@@ -154,10 +154,13 @@ local setup_lsp = lazy.once("lsp", function()
         require("mason-tool-installer").run_on_start()
     end
 
+    local scratch_python = vim.fn.expand("~/.cache/scratch/.venv/bin")
     vim.lsp.config("ty", {
         cmd = { "ty", "server" },
+        -- Let ty discover project environments before falling back to Python on PATH.
+        cmd_env = { PATH = scratch_python .. ":" .. vim.env.PATH },
         filetypes = { "python" },
-        root_markers = { "pyproject.toml", "ty.toml", ".git" },
+        root_markers = { "pyproject.toml", "ty.toml", "setup.py", "setup.cfg", "requirements.txt", ".git" },
     })
     vim.lsp.enable({ "ty", "ruff" })
 
