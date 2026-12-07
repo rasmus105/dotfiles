@@ -49,11 +49,8 @@ fpath=(
 )
 
 autoload -Uz compinit
-if [[ -n "${ZDOTDIR:-$HOME}/.zcompdump"(#qNmh-24) ]]; then
-  compinit -C
-else
-  compinit
-fi
+# Check for newly installed completions before loading the cache.
+compinit
 
 if (( $+commands[rex] )); then
   source <(rex completion zsh)
