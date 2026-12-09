@@ -45,7 +45,7 @@ py() {
     uv venv --python 3.13 --allow-existing "$env" || return
     uv pip install --python "$env/bin/python" \
       numpy scipy pandas polars matplotlib seaborn sympy scikit-learn \
-      requests httpx rich tqdm pillow openpyxl || return
+      requests httpx rich tqdm pillow openpyxl networkx || return
     touch "$env/.initialized" || return
   fi
   "$env/bin/python" "$@"
