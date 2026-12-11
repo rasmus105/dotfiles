@@ -91,3 +91,9 @@
   makes behavior, an API, or a proposed change easier to understand; use prose
   when the reasoning matters more. Keep examples focused and avoid repeating
   the same explanation in both forms.
+
+- In Codex TUI responses, use only terminal-renderable LaTeX: use
+  `\underset{u}{\min}` instead of `\min_u`, `pmatrix` for matrices, and avoid
+  nested fractions. Use readable plain-text math if unsure about support.
+
+@~/.claude/CLAUDE.local.md
