@@ -1,4 +1,7 @@
 {
+  "env": {
+    "CLAUDE_CODE_FORCE_TERMINAL_IMAGES": "1"
+  },
   "includeCoAuthoredBy": false,
   "model": "opus",
   "hooks": {
@@ -20,7 +23,16 @@
   },
   "enabledPlugins": {
     "rust-analyzer-lsp@claude-plugins-official": true,
-    "clangd-lsp@claude-plugins-official": true
+    "clangd-lsp@claude-plugins-official": true,
+    "latex@rasmus105": true
+  },
+  "extraKnownMarketplaces": {
+    "rasmus105": {
+      "source": {
+        "source": "github",
+        "repo": "rasmus105/claude-plugins"
+      }
+    }
   },
   "outputStyle": "Concise",
   "tui": "fullscreen",
