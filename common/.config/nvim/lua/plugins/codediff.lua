@@ -36,6 +36,16 @@ local load_codediff = lazy.once("codediff", function()
 	lazy.packadd("codediff.nvim")
 	lazy.del_user_command("VscodeDiff")
 
+	-- CodeDiff's unscoped foldminlines writes can refresh stale Tree-sitter fold entries.
+	package.preload["codediff.ui.view.compact"] = function()
+		local path = vim.api.nvim_get_runtime_file("lua/codediff/ui/view/compact.lua", false)[1]
+		local file = assert(io.open(path, "r"))
+		local source = file:read("*a")
+		file:close()
+		source = source:gsub("(vim%.wo%[[%w_.]+%])%.foldminlines(%s*=)", "%1[0].foldminlines%2")
+		return assert(loadstring(source, "@" .. path))()
+	end
+
 	-- Apply config without requiring codediff.ui, which loads the heavy diff UI stack.
 	require("codediff.config").setup(codediff_config)
 	require("codediff.ui.highlights").setup()
@@ -81,13 +91,104 @@ local function fit_explorer(tabpage)
 	explorer.tree:render()
 end
 
+local function step_history_commit(direction)
+	local tabpage = vim.api.nvim_get_current_tabpage()
+	local lifecycle = require("codediff.ui.lifecycle")
+	local history = lifecycle.get_panel_view(tabpage)
+	if history.is_single_file_mode then
+		local codediff = require("codediff")
+		if direction > 0 then
+			codediff.next_file()
+		else
+			codediff.prev_file()
+		end
+		return
+	end
+
+	local commits = history.data.commits
+	local current = direction > 0 and 0 or #commits + 1
+	for index, commit in ipairs(commits) do
+		if commit.hash == history.data.current_commit then
+			current = index
+			break
+		end
+	end
+
+	for index = current + direction, direction > 0 and #commits or 1, direction do
+		local commit = commits[index]
+		if commit.files_changed > 0 then
+			local node = history.tree:get_node("commit:" .. commit.hash)
+			local selection = history.data.current_selection
+			history.load_commit_files(node, function(err)
+				if err or lifecycle.get_panel_view(tabpage) ~= history or history.data.current_selection ~= selection then
+					return
+				end
+				local file = history.data.files[commit.hash][1]
+				if file then
+					history.on_file_select(vim.tbl_extend("force", file, {
+						commit_hash = commit.hash,
+						git_root = history.data.git_root,
+					}))
+					if history.winid and vim.api.nvim_win_is_valid(history.winid) then
+						vim.api.nvim_win_set_cursor(history.winid, { node._line, 0 })
+					end
+				end
+			end)
+			return
+		end
+	end
+
+	vim.notify(direction > 0 and "No later commit in this view" or "No earlier commit in this view")
+end
+
+local function set_history_keymaps(tabpage)
+	local lifecycle = require("codediff.ui.lifecycle")
+	local session = lifecycle.get_session(tabpage)
+	local history = lifecycle.get_panel_view(tabpage)
+	for _, win in ipairs(vim.api.nvim_tabpage_list_wins(tabpage)) do
+		if win == session.original_win or win == session.modified_win or win == history.winid then
+			local buf = vim.api.nvim_win_get_buf(win)
+			lifecycle.set_buf_keymap(tabpage, buf, "n", codediff_config.keymaps.view.toggle_explorer, function()
+				require("codediff.ui.history").toggle_visibility(history)
+			end, { desc = "Toggle commit history panel", nowait = true })
+			lifecycle.set_buf_keymap(tabpage, buf, "n", "]c", function()
+				step_history_commit(1)
+			end, { desc = "Next commit", nowait = true })
+			lifecycle.set_buf_keymap(tabpage, buf, "n", "[c", function()
+				step_history_commit(-1)
+			end, { desc = "Previous commit", nowait = true })
+		end
+	end
+end
+
 local codediff_ui_group = vim.api.nvim_create_augroup("CodeDiffUi", { clear = true })
+
+vim.api.nvim_create_autocmd("BufWinEnter", {
+	group = codediff_ui_group,
+	callback = function()
+		local lifecycle = package.loaded["codediff.ui.lifecycle"]
+		local tabpage = vim.api.nvim_get_current_tabpage()
+		if lifecycle and lifecycle.get_panel_name(tabpage) == "history" then
+			-- CodeDiff switches buffers inside the diff windows when a file opens.
+			vim.schedule(function()
+				if lifecycle.get_panel_name(tabpage) == "history" then
+					set_history_keymaps(tabpage)
+				end
+			end)
+		end
+	end,
+})
 
 vim.api.nvim_create_autocmd("User", {
 	group = codediff_ui_group,
 	pattern = "CodeDiffOpen",
 	callback = function(event)
 		local tabpage = event.data and event.data.tabpage or vim.api.nvim_get_current_tabpage()
+
+		if event.data and event.data.mode == "history" then
+			set_history_keymaps(tabpage)
+			return
+		end
 
 		for _, win in ipairs(vim.api.nvim_tabpage_list_wins(tabpage)) do
 			local bufnr = vim.api.nvim_win_get_buf(win)
